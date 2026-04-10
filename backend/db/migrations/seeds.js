@@ -1,105 +1,6 @@
-const Database = require('better-sqlite3');
-const path = require('path');
-const fs = require('fs');
+const db = require('../connection');
 
-const dataDir = path.join(__dirname, '..', 'data');
-if (!fs.existsSync(dataDir)) {
-  fs.mkdirSync(dataDir, { recursive: true });
-}
-
-const dbPath = path.join(dataDir, 'website.db');
-const db = new Database(dbPath);
-
-db.pragma('journal_mode = WAL');
-
-db.exec(`
-  CREATE TABLE IF NOT EXISTS banners (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    image TEXT NOT NULL,
-    title TEXT NOT NULL,
-    subtitle TEXT DEFAULT '',
-    sort_order INTEGER DEFAULT 0,
-    enabled INTEGER DEFAULT 1,
-    position_mode TEXT DEFAULT 'preset',
-    preset_position TEXT DEFAULT 'center',
-    custom_x REAL DEFAULT 50,
-    custom_y REAL DEFAULT 50,
-    text_align TEXT DEFAULT 'center',
-    created_at TEXT DEFAULT (datetime('now', '+8 hours'))
-  )
-`);
-
-function ensureBannerColumns() {
-  const existingColumns = db
-    .prepare('PRAGMA table_info(banners)')
-    .all()
-    .map((column) => column.name);
-
-  const migrations = [
-    {
-      name: 'position_mode',
-      sql: "ALTER TABLE banners ADD COLUMN position_mode TEXT DEFAULT 'preset'"
-    },
-    {
-      name: 'preset_position',
-      sql: "ALTER TABLE banners ADD COLUMN preset_position TEXT DEFAULT 'center'"
-    },
-    {
-      name: 'custom_x',
-      sql: 'ALTER TABLE banners ADD COLUMN custom_x REAL DEFAULT 50'
-    },
-    {
-      name: 'custom_y',
-      sql: 'ALTER TABLE banners ADD COLUMN custom_y REAL DEFAULT 50'
-    },
-    {
-      name: 'text_align',
-      sql: "ALTER TABLE banners ADD COLUMN text_align TEXT DEFAULT 'center'"
-    }
-  ];
-
-  migrations.forEach((migration) => {
-    if (!existingColumns.includes(migration.name)) {
-      db.exec(migration.sql);
-    }
-  });
-}
-
-ensureBannerColumns();
-
-db.exec(`
-  CREATE TABLE IF NOT EXISTS articles (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    title TEXT NOT NULL,
-    cover_image TEXT DEFAULT '',
-    content TEXT NOT NULL,
-    sort_order INTEGER DEFAULT 0,
-    created_at TEXT DEFAULT (datetime('now', '+8 hours')),
-    updated_at TEXT DEFAULT (datetime('now', '+8 hours'))
-  )
-`);
-
-function ensureArticleColumns() {
-  const existingColumns = db
-    .prepare('PRAGMA table_info(articles)')
-    .all()
-    .map((column) => column.name);
-
-  const migrations = [
-    {
-      name: 'cover_image',
-      sql: "ALTER TABLE articles ADD COLUMN cover_image TEXT DEFAULT ''"
-    }
-  ];
-
-  migrations.forEach((migration) => {
-    if (!existingColumns.includes(migration.name)) {
-      db.exec(migration.sql);
-    }
-  });
-}
-
-function seedInitialData() {
+function seedBanners() {
   const insertBanner = db.prepare(`
     INSERT INTO banners (
       image, title, subtitle, sort_order, enabled,
@@ -164,7 +65,9 @@ function seedInitialData() {
       );
     }
   });
+}
 
+function seedArticles() {
   const insertArticle = db.prepare(`
     INSERT INTO articles (title, cover_image, content, sort_order, created_at, updated_at)
     VALUES (?, ?, ?, ?, datetime('now', '+8 hours'), datetime('now', '+8 hours'))
@@ -191,7 +94,7 @@ function seedInitialData() {
       cover_image: 'https://images.unsplash.com/photo-1552664730-d307ca884978?auto=format&fit=crop&w=1200&q=80',
       sort_order: 3,
       content:
-        '<p>好的后台体验强调“可见、可控、可回退”。列表结构清晰、空状态友好、错误提示准确，是提高效率的关键。</p><p>我们还建议对常用操作提供默认值和即时反馈，减少误操作成本。</p>'
+        '<p>好的后台体验强调"可见、可控、可回退"。列表结构清晰、空状态友好、错误提示准确，是提高效率的关键。</p><p>我们还建议对常用操作提供默认值和即时反馈，减少误操作成本。</p>'
     },
     {
       title: '前后端一体化项目的 Docker 交付实践',
@@ -222,7 +125,9 @@ function seedInitialData() {
   );
 }
 
-ensureArticleColumns();
-seedInitialData();
+function runSeeds() {
+  seedBanners();
+  seedArticles();
+}
 
-module.exports = db;
+module.exports = { runSeeds };
